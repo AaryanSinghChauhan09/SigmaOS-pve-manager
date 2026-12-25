@@ -8,11 +8,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-pve-manager
 - **Description:** Virtualization/cluster management plane — nodes, KVM guests, LXC containers, storage, backup jobs (Proxmox-inspired)
-- **Implementation:** Rust — 6 source file(s), ~940 LOC + 1 shell script(s), ~76 LOC
-- **Language:** rust · **Maturity:** Scaffold
+- **Implementation:** Rust — 6 source file(s), ~1603 LOC + 1 shell script(s), ~76 LOC
+- **Language:** rust · **Maturity:** Beta
 - **Tests:** `tests/` present · **CI workflows:** 2
 - **Last commit:** chore: onboard scaffold to fleet standard (2026-12-25)
-- **Working tree:** 3 uncommitted change(s)
+- **Working tree:** 11 uncommitted change(s)
 
 ## Connection status
 
@@ -20,16 +20,16 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Unpushed commits:** 0
 - **Registry:** declared in COMPONENTS.toml
 - **Interconnect:** `tools-sigmaos.sh` present
-- **Provides:** component
-- **Depends on:** —
+- **Provides:** sigmaos-pve-manager
+- **Depends on:** SigmaOS-system
 
 ## What's next
 
-- **Declared maturity:** `Scaffold`
-- **Next milestone:** Hardware and runtime integration
-- **Test evidence:** Compiles and passes AAA unit tests
-- Declared next milestone: Hardware and runtime integration
-- Implement the declared `[contract] provides` surface with real, tested code — no placeholders (see AGENTS.md).
+- **Declared maturity:** `Beta`
+- **Next milestone:** Live cluster metrics collection, guest migration, HA/HA-manager integration
+- **Test evidence:** 8 tests: node/guest/storage/backup lifecycle + schedule parsing + backend-delegation; CLI e2e verified
+- Declared next milestone: Live cluster metrics collection, guest migration, HA/HA-manager integration
+- Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
 ## AI agent rules for future development

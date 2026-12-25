@@ -5,14 +5,20 @@
 ## 1. Current Working Status
 
 - **Description:** Virtualization/cluster management plane — nodes, KVM guests, LXC containers, storage, backup jobs (Proxmox-inspired)
-- **Working State:** **Scaffold — implementation in progress**
-- **Component Metadata:** Name `SigmaOS-pve-manager` · Version `0.1.0` · Tier `2`
-- **Declared Maturity:** `Scaffold`
-- **Test Evidence:** Compiles and passes AAA unit tests
-- **Next Milestone:** Hardware and runtime integration
-- **Primary Language & Build:** `Rust` (`Cargo.toml`)
+- **Working State**: Working — CLI verified end-to-end on fixture state
+- **Declared Maturity**: Beta
+- **Test Evidence**: 8 tests green (node/guest/storage/backup lifecycle, schedule parsing, backend delegation); CLI smoke-tested (add-node/storage/guest/backup, --json)
+- **Next Milestone**: live cluster metrics, guest migration, HA/quorum, web UI
+- **CI Workflows**: Not yet — candidate for `cargo test` matrix
+- **Git State**: Local commit; GitHub repo creation pending (rate limit)
 
-## 2. What's next
+## 2. What's implemented
 
-- Complete the virtualization/cluster management plane (nodes, KVM guests, LXC containers, storage, backup jobs).
-- CLI/API surface parity with the reference implementation.
+Nodes + status + local metrics · guests (VMID alloc, qm/pct delegation) ·
+storage resources + usage · backup jobs (schedule model + vzdump delegation,
+last-run recording) · atomic JSON state · loginctl-style `--json` CLI.
+
+## 3. Architecture
+
+`model`/`state`/`runner`/`manager` modules; `Runner` trait isolates hypervisor
+binaries (`qm`/`pct`/`vzdump`) and `/proc` sampling from test doubles.

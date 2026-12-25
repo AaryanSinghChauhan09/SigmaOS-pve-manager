@@ -1,5 +1,5 @@
 [package]
-name = "sigmaos_pve_manager"
+name = "sigmaos-pve-manager"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
@@ -18,6 +18,10 @@ crate-type = ["rlib"]
 
 [dependencies]
 thiserror = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+clap = { version = "4.5", features = ["derive", "env"] }
+tempfile = "3.10"
 log = "0.4"
 
 [dev-dependencies]

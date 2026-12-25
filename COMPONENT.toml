@@ -1,17 +1,17 @@
 [component]
 name = "SigmaOS-pve-manager"
 tier = 2
-stability = "scaffold"
+stability = "beta"
 language = "rust"
 license = "GPL-3.0-or-later"
 description = "Virtualization/cluster management plane — nodes, KVM guests, LXC containers, storage, backup jobs (Proxmox-inspired)"
 upstream = []
 
 [contract]
-provides = ["component"]
-depends_on = []
+provides = ["sigmaos-pve-manager"]
+depends_on = ["SigmaOS-system"]
 
 [maturity]
-status = "Scaffold"
-test_evidence = "Compiles and passes AAA unit tests"
-next_milestone = "Hardware and runtime integration"
+status = "Beta"
+test_evidence = "8 tests: node/guest/storage/backup lifecycle + schedule parsing + backend-delegation; CLI e2e verified"
+next_milestone = "Live cluster metrics collection, guest migration, HA/HA-manager integration"
