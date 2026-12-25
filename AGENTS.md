@@ -23,3 +23,4 @@ cargo fmt --all -- --check
 - Read `.agents/skills/sigmaos-pve-manager-maintenance/SKILL.md` before changing code, tests, manifests, or documentation.
 - Also load `~/.agents/skills/sigmaos-universal-component-maintenance/SKILL.md` and `~/.agents/skills/sigmaos-engineering-principles-extended/SKILL.md`.
 - Also load `~/.agents/skills/sigmaos-virtualization/SKILL.md` and `~/.agents/skills/sigmaos-containers/SKILL.md` for domain rules.
+- Also load `.agents/skills/sigmaos-debian-mint-parity/SKILL.md`, `.agents/skills/sigmaos-testing-and-verification/SKILL.md`, and `.agents/skills/sigmaos-docs-wiki-and-security/SKILL.md`.
