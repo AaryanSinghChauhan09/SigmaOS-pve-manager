@@ -1,8 +1,8 @@
 //! PveManager — cluster/node/guest/storage/backup operations.
 
 use crate::model::{
-    BackupJob, Guest, GuestKind, GuestStatus, Node, NodeMetrics, NodeStatus, Schedule, State,
-    Storage, StorageKind,
+    BackupJob, Guest, GuestKind, GuestStatus, Node, NodeMetrics, NodeStatus, QuorumSummary,
+    Schedule, State, Storage, StorageKind,
 };
 use crate::runner::{now, Runner};
 use crate::state::StateStore;
@@ -121,6 +121,22 @@ impl<R: Runner> PveManager<R> {
             .ok_or_else(|| ManagerError::NotFound(format!("node {name}")))?;
         n.status = st;
         self.save(&s)
+    }
+
+    /// Evaluate cluster quorum (`online_nodes * 2 > total_nodes`).
+    pub fn cluster_quorum(&self) -> Result<QuorumSummary, ManagerError> {
+        let s = self.load()?;
+        let total_nodes = s.nodes.len();
+        let online_nodes = s
+            .nodes
+            .iter()
+            .filter(|n| n.status == NodeStatus::Online)
+            .count();
+        Ok(QuorumSummary {
+            total_nodes,
+            online_nodes,
+            quorate: online_nodes * 2 > total_nodes,
+        })
     }
 
     /// Refresh metrics for a node (cpu/mem sampling on local node).
@@ -627,5 +643,35 @@ mod tests {
         let jobs = m.backups().unwrap();
         assert!(jobs[0].last_result.contains("ok"));
         assert!(jobs[0].last_run > 0);
+    }
+
+    #[test]
+    fn btrfs_storage_and_cluster_quorum_evaluated() {
+        // Arrange
+        let (_d, m) = seeded();
+        m.add_node("pve2", 8, 16384, false).unwrap();
+        m.add_node("pve3", 8, 16384, false).unwrap();
+        m.add_storage(
+            "btrfs-pool",
+            "pve2",
+            StorageKind::Btrfs,
+            "/var/lib/pve/btrfs",
+            2000,
+        )
+        .unwrap();
+        m.set_node_status("pve3", NodeStatus::Offline).unwrap();
+
+        // Act
+        let q_quorate = m.cluster_quorum().unwrap();
+        m.set_node_status("pve2", NodeStatus::Offline).unwrap();
+        let q_lost = m.cluster_quorum().unwrap();
+        let storages = m.storages().unwrap();
+
+        // Assert
+        assert_eq!(q_quorate.total_nodes, 3);
+        assert_eq!(q_quorate.online_nodes, 2);
+        assert!(q_quorate.quorate);
+        assert!(!q_lost.quorate);
+        assert!(storages.iter().any(|s| s.kind == StorageKind::Btrfs));
     }
 }

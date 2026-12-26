@@ -104,12 +104,25 @@ pub enum StorageKind {
     Dir,
     /// ZFS pool.
     Zfs,
+    /// Btrfs subvolume pool.
+    Btrfs,
     /// LVM volume group.
     Lvm,
     /// NFS share.
     Nfs,
     /// Other.
     Other,
+}
+
+/// Cluster quorum summary across registered nodes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuorumSummary {
+    /// Total registered nodes.
+    pub total_nodes: usize,
+    /// Nodes currently `Online`.
+    pub online_nodes: usize,
+    /// Whether `online_nodes * 2 > total_nodes`.
+    pub quorate: bool,
 }
 
 /// A storage resource on a node.
