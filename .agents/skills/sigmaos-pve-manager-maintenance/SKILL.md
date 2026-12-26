@@ -25,12 +25,12 @@ Use this skill whenever modifying `SigmaOS-pve-manager` code, tests, manifests, 
 
 ## 2. Current Status
 
-- **Working State:** Working — CLI verified end-to-end on fixture state
+- **Working State:** Working — CLI & library verified (`StorageKind::Btrfs`, `cluster_quorum`, nodes, KVM/LXC guests, backups)
 - **Maturity:** Beta
-- **Test Evidence:** 8 tests green (node/guest/storage/backup lifecycle, schedule parsing, backend delegation); CLI smoke-tested (add-node/storage/guest/backup, --json)
-- **Next Milestone:** live cluster metrics, guest migration, HA/quorum, web UI
-- **CI Workflows:** Not yet — candidate for `cargo test` matrix
-- **Git State:** Local commit; GitHub repo creation pending (rate limit)
+- **Test Evidence:** `10` tests green (`9` lib + `1` integration; node/guest/storage/Btrfs/quorum/backup lifecycle, schedule parsing, backend delegation)
+- **Next Milestone:** Live multi-node QEMU/ZFS/Btrfs daemon wiring and guest migration
+- **CI Workflows:** `.github/workflows/ci.yml`
+- **Git State:** `main` synced with `origin/main`
 
 ## 3. Rules & Guidelines
 
@@ -44,11 +44,12 @@ Use this skill whenever modifying `SigmaOS-pve-manager` code, tests, manifests, 
 
 ### 3.2 Component-Specific Rules
 
-### System Services Rules
-- **Init Agnostic:** Support swappable init backends (systemd, OpenRC, runit, s6) via COMPONENT.toml contracts.
+### System Services & Debian Engineering Principles
+- **Init Agnostic:** Support swappable init backends (systemd, OpenRC, runit, s6) via `COMPONENT.toml` contracts.
 - **Service Isolation:** Each service runs in its own process group with least-privilege defaults.
 - **Dependency Ordering:** Declare service start/stop ordering explicitly; no implicit coupling.
-- **Health Checks:** Every service exposes a status/health endpoint for the supervisor.
+- **Health Checks & Quorum:** Expose deterministic status/quorum checks and validate pool capacities before provisioning.
+- **SOLID, GRASP & Systems Discipline:** Single Responsibility, Open/Closed, Interface Segregation, Separation of Mechanism & Policy, Law of Demeter, CQS/CQRS, Gall's Law, Power of Ten, Boy Scout Rule, Atomic Operations, Fail-Fast, and FIRST + AAA tests.
 
 ### 3.3 Build & Test Commands
 
