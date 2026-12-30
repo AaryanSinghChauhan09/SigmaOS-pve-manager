@@ -1,0 +1,5 @@
+sigmaos-pve-manager (0.1.0-1) UNRELEASED; urgency=medium
+
+  * Initial Debian packaging for the SigmaOS pve-manager component.
+
+ -- SigmaOS Contributors <sigmaos@users.noreply.github.com>  Mon, 29 Dec 2025 00:00:00 +0000
