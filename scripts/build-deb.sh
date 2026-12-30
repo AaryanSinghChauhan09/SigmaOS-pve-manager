@@ -73,9 +73,11 @@ Architecture: ${ARCH}
 Maintainer: SigmaOS Contributors <sigmaos@users.noreply.github.com>
 Section: utils
 Priority: optional
-Depends: DEPENDS
-Description: SigmaOS virtualization and cluster management CLI
- Proxmox-style pve manager
+Depends: libc6
+Description: virtualization and cluster management CLI
+ sigmaos-pve-manager manages virtual machines and cluster
+ resources: domain lifecycle, storage backends (including Btrfs),
+ and quorum evaluation for small virtualized deployments.
 CTL
 
 mkdir -p "$OUT"
