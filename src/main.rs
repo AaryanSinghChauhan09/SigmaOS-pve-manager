@@ -6,7 +6,8 @@ use std::process::ExitCode;
 use clap::{Arg, ArgAction, Command};
 use serde_json::json;
 use sigmaos_pve_manager_lib::{
-    parse_schedule, GuestKind, ManagerError, NodeStatus, PveManager, StorageKind, SysRunner,
+    parse_schedule, GuestKind, HaPolicy, ManagerError, NodeStatus, PveManager, StorageKind,
+    SysRunner,
 };
 
 fn main() -> ExitCode {
@@ -188,7 +189,45 @@ fn main() -> ExitCode {
             Command::new("remove-backup")
                 .about("Delete backup job")
                 .arg(Arg::new("id").required(true)),
-        );
+        )
+        .subcommand(
+            Command::new("migrate-guest")
+                .about("Migrate a guest to another node")
+                .arg(
+                    Arg::new("vmid")
+                        .required(true)
+                        .value_parser(clap::value_parser!(u32)),
+                )
+                .arg(Arg::new("target").required(true).help("Target node name"))
+                .arg(
+                    Arg::new("online")
+                        .long("online")
+                        .action(ArgAction::SetTrue)
+                        .help("Live migration for running KVM guests"),
+                ),
+        )
+        .subcommand(
+            Command::new("ha-set")
+                .about("Set HA policy for a guest")
+                .arg(
+                    Arg::new("vmid")
+                        .required(true)
+                        .value_parser(clap::value_parser!(u32)),
+                )
+                .arg(
+                    Arg::new("policy")
+                        .required(true)
+                        .value_parser(["ignore", "restart", "fence"]),
+                ),
+        )
+        .subcommand(
+            Command::new("ha-remove").about("Remove HA resource").arg(
+                Arg::new("vmid")
+                    .required(true)
+                    .value_parser(clap::value_parser!(u32)),
+            ),
+        )
+        .subcommand(Command::new("ha-list").about("List HA resources"));
 
     let m = cli.get_matches();
     let dir = PathBuf::from(m.get_one::<String>("state-dir").unwrap());
@@ -224,6 +263,10 @@ fn main() -> ExitCode {
         Some(("remove-backup", a)) => {
             cmd_remove_backup(&mgr, json, a.get_one::<String>("id").unwrap())
         }
+        Some(("migrate-guest", a)) => cmd_migrate_guest(&mgr, json, a),
+        Some(("ha-set", a)) => cmd_ha_set(&mgr, json, a),
+        Some(("ha-remove", a)) => cmd_ha_remove(&mgr, json, *a.get_one::<u32>("vmid").unwrap()),
+        Some(("ha-list", _)) => cmd_ha_list(&mgr, json),
         _ => unreachable!(),
     };
     match result {
@@ -492,4 +535,58 @@ fn cmd_remove_backup(m: &PveManager<SysRunner>, j: bool, id: &str) -> Result<(),
         format!("backup {} removed\n", id),
         json!({"removed": id}),
     )
+}
+
+fn cmd_migrate_guest(
+    m: &PveManager<SysRunner>,
+    j: bool,
+    a: &clap::ArgMatches,
+) -> Result<(), String> {
+    let vmid = *a.get_one::<u32>("vmid").unwrap();
+    let target = a.get_one::<String>("target").unwrap();
+    let online = a.get_flag("online");
+    let g = m.migrate_guest(vmid, target, online).map_err(map_err)?;
+    out(
+        j,
+        format!("guest {} migrated to {}\n", vmid, target),
+        json!({"guest": g}),
+    )
+}
+
+fn cmd_ha_set(m: &PveManager<SysRunner>, j: bool, a: &clap::ArgMatches) -> Result<(), String> {
+    let vmid = *a.get_one::<u32>("vmid").unwrap();
+    let policy = match a.get_one::<String>("policy").unwrap().as_str() {
+        "restart" => HaPolicy::Restart,
+        "fence" => HaPolicy::Fence,
+        _ => HaPolicy::Ignore,
+    };
+    let hr = m.set_ha_policy(vmid, policy).map_err(map_err)?;
+    out(
+        j,
+        format!("ha-resource {} policy={:?}\n", vmid, hr.policy),
+        json!({"ha_resource": {"vmid": hr.vmid, "policy": hr.policy, "target_node": hr.target_node}}),
+    )
+}
+
+fn cmd_ha_remove(m: &PveManager<SysRunner>, j: bool, vmid: u32) -> Result<(), String> {
+    m.remove_ha_resource(vmid).map_err(map_err)?;
+    out(
+        j,
+        format!("ha-resource {} removed\n", vmid),
+        json!({"removed_vmid": vmid}),
+    )
+}
+
+fn cmd_ha_list(m: &PveManager<SysRunner>, j: bool) -> Result<(), String> {
+    let hrs = m.ha_resources().map_err(map_err)?;
+    if j {
+        return out(true, String::new(), json!({"ha_resources": hrs}));
+    }
+    for hr in hrs {
+        println!(
+            "vmid={} policy={:?} target={}",
+            hr.vmid, hr.policy, hr.target_node
+        );
+    }
+    Ok(())
 }

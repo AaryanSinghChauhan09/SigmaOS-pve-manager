@@ -1,8 +1,8 @@
 //! PveManager — cluster/node/guest/storage/backup operations.
 
 use crate::model::{
-    BackupJob, Guest, GuestKind, GuestStatus, Node, NodeMetrics, NodeStatus, QuorumSummary,
-    Schedule, State, Storage, StorageKind,
+    BackupJob, Guest, GuestKind, GuestStatus, HaPolicy, HaResource, Node, NodeMetrics, NodeStatus,
+    QuorumSummary, Schedule, State, Storage, StorageKind,
 };
 use crate::runner::{now, Runner};
 use crate::state::StateStore;
@@ -168,6 +168,9 @@ impl<R: Runner> PveManager<R> {
                     m.cpu_pct = ((dt - di) as f64 / dt as f64 * 1000.0).round() / 10.0;
                 }
             }
+        }
+        if let Some(pct) = self.runner.root_fs_used_pct() {
+            m.root_used_pct = pct;
         }
         let mut s2 = s;
         s2.metrics.insert(name.to_string(), m.clone());
@@ -440,6 +443,124 @@ impl<R: Runner> PveManager<R> {
         self.save(&s)
     }
 
+    // ---- migration ----
+
+    /// Migrate a guest to a different node.
+    ///
+    /// For a running KVM guest this triggers live migration via `qm migrate`.
+    /// For stopped guests or LXC containers it uses offline migration via
+    /// `qm migrate --offline` / `pct migrate`. The target node must be
+    /// `Online` in the cluster registry. After a successful backend call the
+    /// guest's recorded node is updated.
+    pub fn migrate_guest(
+        &self,
+        vmid: u32,
+        target_node: &str,
+        online: bool,
+    ) -> Result<Guest, ManagerError> {
+        let mut s = self.load()?;
+        // Validate target node exists and is online.
+        let tnode = s
+            .node(target_node)
+            .ok_or_else(|| ManagerError::NotFound(format!("node {target_node}")))?;
+        if tnode.status != NodeStatus::Online {
+            return Err(ManagerError::Invalid(format!(
+                "target node {target_node} is not online"
+            )));
+        }
+        let idx = s
+            .guests
+            .iter()
+            .position(|g| g.vmid == vmid)
+            .ok_or_else(|| ManagerError::NotFound(format!("guest {vmid}")))?;
+        let g = s.guests[idx].clone();
+        if g.node == target_node {
+            return Err(ManagerError::Invalid(format!(
+                "guest {vmid} is already on {target_node}"
+            )));
+        }
+        let bin = match g.kind {
+            GuestKind::Kvm => "qm",
+            GuestKind::Lxc => "pct",
+        };
+        if !self.runner.has_binary(bin) {
+            return Err(ManagerError::MissingBackend(bin.into()));
+        }
+        // Build migrate args: qm migrate <vmid> <target> [--online]
+        // pct migrate <vmid> <target> (always offline)
+        let mut argv: Vec<String> = vec![
+            bin.into(),
+            "migrate".into(),
+            vmid.to_string(),
+            target_node.into(),
+        ];
+        if online && g.kind == GuestKind::Kvm && g.status == GuestStatus::Running {
+            argv.push("--online".into());
+        }
+        let out = self
+            .runner
+            .exec(&argv)
+            .map_err(|e| ManagerError::Runner(e.to_string()))?;
+        if out.code != 0 {
+            return Err(ManagerError::Runner(format!(
+                "{bin} migrate {vmid} {target_node}: {}",
+                out.stderr.trim()
+            )));
+        }
+        s.guests[idx].node = target_node.into();
+        // Also update HA resource target if managed.
+        if let Some(hr) = s.ha_resources.iter_mut().find(|h| h.vmid == vmid) {
+            hr.target_node = target_node.into();
+        }
+        let g2 = s.guests[idx].clone();
+        self.save(&s)?;
+        Ok(g2)
+    }
+
+    // ---- ha ----
+
+    /// Set or update an HA policy for a guest.
+    ///
+    /// `policy` must be one of: `ignore`, `restart`, `fence`.
+    /// The guest must already be registered.
+    pub fn set_ha_policy(&self, vmid: u32, policy: HaPolicy) -> Result<HaResource, ManagerError> {
+        let mut s = self.load()?;
+        let g = s
+            .guest(vmid)
+            .ok_or_else(|| ManagerError::NotFound(format!("guest {vmid}")))?
+            .clone();
+        match s.ha_resources.iter_mut().find(|h| h.vmid == vmid) {
+            Some(hr) => {
+                hr.policy = policy;
+            }
+            None => {
+                s.ha_resources.push(HaResource {
+                    vmid,
+                    policy,
+                    target_node: g.node.clone(),
+                });
+            }
+        }
+        let hr = s.ha_resource(vmid).expect("just inserted").clone();
+        self.save(&s)?;
+        Ok(hr)
+    }
+
+    /// Remove an HA resource.
+    pub fn remove_ha_resource(&self, vmid: u32) -> Result<(), ManagerError> {
+        let mut s = self.load()?;
+        if !s.ha_resources.iter().any(|h| h.vmid == vmid) {
+            return Err(ManagerError::NotFound(format!("ha-resource {vmid}")));
+        }
+        s.ha_resources.retain(|h| h.vmid != vmid);
+        self.save(&s)
+    }
+
+    /// List all HA resources.
+    pub fn ha_resources(&self) -> Result<Vec<HaResource>, ManagerError> {
+        Ok(self.load()?.ha_resources)
+    }
+
     /// Cluster status summary.
     pub fn status(&self) -> Result<State, ManagerError> {
         self.load()
@@ -488,7 +609,6 @@ fn parse_hm(t: &str) -> Result<(u32, u32), String> {
 mod tests {
     use super::*;
     use crate::runner::RecordingRunner;
-
     fn mgr() -> (tempfile::TempDir, PveManager<RecordingRunner>) {
         let d = tempfile::tempdir().unwrap();
         let m = PveManager::new(d.path().to_path_buf(), RecordingRunner::with_qm_pct());
@@ -673,5 +793,149 @@ mod tests {
         assert!(q_quorate.quorate);
         assert!(!q_lost.quorate);
         assert!(storages.iter().any(|s| s.kind == StorageKind::Btrfs));
+    }
+
+    // ---- migration tests ----
+
+    #[test]
+    fn migrate_guest_moves_to_online_node() {
+        // Arrange
+        let (_d, m) = seeded();
+        m.add_node("pve2", 4, 8192, false).unwrap();
+        let g = m.add_guest(&spec("vm1", GuestKind::Kvm)).unwrap();
+        assert_eq!(g.node, "pve1");
+
+        // Act
+        let g2 = m.migrate_guest(g.vmid, "pve2", false).unwrap();
+
+        // Assert — guest is now on pve2
+        assert_eq!(g2.node, "pve2");
+        let listed = m.guests().unwrap();
+        assert_eq!(listed[0].node, "pve2");
+    }
+
+    #[test]
+    fn migrate_guest_rejects_same_node() {
+        // Arrange
+        let (_d, m) = seeded();
+        let g = m.add_guest(&spec("vm1", GuestKind::Kvm)).unwrap();
+
+        // Act + Assert — same node is a no-op error
+        assert!(matches!(
+            m.migrate_guest(g.vmid, "pve1", false),
+            Err(ManagerError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn migrate_guest_rejects_offline_target() {
+        // Arrange
+        let (_d, m) = seeded();
+        m.add_node("pve2", 4, 8192, false).unwrap();
+        m.set_node_status("pve2", NodeStatus::Offline).unwrap();
+        let g = m.add_guest(&spec("vm1", GuestKind::Kvm)).unwrap();
+
+        // Act + Assert
+        assert!(matches!(
+            m.migrate_guest(g.vmid, "pve2", false),
+            Err(ManagerError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn migrate_guest_fails_without_backend() {
+        // Arrange — runner has no qm/pct
+        let d = tempfile::tempdir().unwrap();
+        let m = PveManager::new(d.path().to_path_buf(), RecordingRunner::default());
+        m.add_node("n1", 4, 8192, true).unwrap();
+        m.add_node("n2", 4, 8192, false).unwrap();
+        m.add_storage("s", "n1", StorageKind::Dir, "/x", 100)
+            .unwrap();
+        let g = m
+            .add_guest(&GuestSpec {
+                name: "v".into(),
+                kind: GuestKind::Kvm,
+                node: "n1".into(),
+                cpus: 1,
+                mem_mb: 512,
+                disk_gb: 8,
+                storage: "s".into(),
+                template: "t".into(),
+            })
+            .unwrap();
+
+        // Act + Assert
+        assert!(matches!(
+            m.migrate_guest(g.vmid, "n2", false),
+            Err(ManagerError::MissingBackend(_))
+        ));
+    }
+
+    // ---- HA tests ----
+
+    #[test]
+    fn ha_policy_set_and_listed() {
+        // Arrange
+        let (_d, m) = seeded();
+        let g = m.add_guest(&spec("vm1", GuestKind::Kvm)).unwrap();
+
+        // Act
+        let hr = m.set_ha_policy(g.vmid, HaPolicy::Restart).unwrap();
+
+        // Assert
+        assert_eq!(hr.vmid, g.vmid);
+        assert_eq!(hr.policy, HaPolicy::Restart);
+        assert_eq!(hr.target_node, "pve1");
+        let listed = m.ha_resources().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].policy, HaPolicy::Restart);
+    }
+
+    #[test]
+    fn ha_policy_update_and_remove() {
+        // Arrange
+        let (_d, m) = seeded();
+        let g = m.add_guest(&spec("vm1", GuestKind::Kvm)).unwrap();
+        m.set_ha_policy(g.vmid, HaPolicy::Restart).unwrap();
+
+        // Act — update policy
+        let hr2 = m.set_ha_policy(g.vmid, HaPolicy::Fence).unwrap();
+        assert_eq!(hr2.policy, HaPolicy::Fence);
+
+        // Act — remove
+        m.remove_ha_resource(g.vmid).unwrap();
+        assert!(m.ha_resources().unwrap().is_empty());
+    }
+
+    #[test]
+    fn ha_target_node_follows_migration() {
+        // Arrange
+        let (_d, m) = seeded();
+        m.add_node("pve2", 4, 8192, false).unwrap();
+        let g = m.add_guest(&spec("vm1", GuestKind::Kvm)).unwrap();
+        m.set_ha_policy(g.vmid, HaPolicy::Restart).unwrap();
+
+        // Act — migrate updates HA target_node
+        m.migrate_guest(g.vmid, "pve2", false).unwrap();
+
+        // Assert
+        let hrs = m.ha_resources().unwrap();
+        assert_eq!(hrs[0].target_node, "pve2");
+    }
+
+    #[test]
+    fn root_fs_metrics_recorded() {
+        // Arrange — provide a root_pct in the recording runner
+        let d = tempfile::tempdir().unwrap();
+        let r = RecordingRunner::default();
+        *r.root_pct.lock().unwrap() = Some(42.5);
+        let m = PveManager::new(d.path().to_path_buf(), r);
+        m.add_node("local1", 4, 8192, true).unwrap();
+
+        // Act
+        let mt = m.refresh_metrics("local1").unwrap();
+
+        // Assert
+        assert!((mt.root_used_pct - 42.5).abs() < f64::EPSILON);
     }
 }

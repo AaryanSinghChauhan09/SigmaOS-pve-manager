@@ -198,6 +198,30 @@ pub struct BackupJob {
     pub last_result: String,
 }
 
+/// HA (high-availability) policy for a guest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum HaPolicy {
+    /// No HA — guest is not managed by HA.
+    #[default]
+    Ignore,
+    /// Restart the guest on node failure.
+    Restart,
+    /// Fence (stop) the guest on node failure.
+    Fence,
+}
+
+/// HA state for a managed guest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HaResource {
+    /// Guest vmid.
+    pub vmid: u32,
+    /// Policy.
+    pub policy: HaPolicy,
+    /// The node HA wants the guest on (may differ from current node).
+    pub target_node: String,
+}
+
 /// Whole cluster state.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct State {
@@ -214,6 +238,9 @@ pub struct State {
     /// Extra per-node metrics cache.
     #[serde(default)]
     pub metrics: BTreeMap<String, NodeMetrics>,
+    /// HA resource policies.
+    #[serde(default)]
+    pub ha_resources: Vec<HaResource>,
 }
 
 /// Point-in-time node metrics.
@@ -245,5 +272,9 @@ impl State {
     /// Find backup job.
     pub fn backup(&self, id: &str) -> Option<&BackupJob> {
         self.backups.iter().find(|b| b.id == id)
+    }
+    /// Find HA resource for a vmid.
+    pub fn ha_resource(&self, vmid: u32) -> Option<&HaResource> {
+        self.ha_resources.iter().find(|h| h.vmid == vmid)
     }
 }

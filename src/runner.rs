@@ -38,6 +38,8 @@ pub trait Runner {
     fn cpu_sample(&self) -> Option<(u64, u64)>;
     /// Read /proc/meminfo MemTotal/MemAvailable kB.
     fn meminfo(&self) -> Option<(u64, u64)>;
+    /// Root filesystem used percentage (0.0–100.0); None if unavailable.
+    fn root_fs_used_pct(&self) -> Option<f64>;
 }
 
 /// Production runner.
@@ -107,6 +109,32 @@ impl Runner for SysRunner {
         }
         Some((total?, avail?))
     }
+
+    fn root_fs_used_pct(&self) -> Option<f64> {
+        // Use `df -k /` to get root fs usage — portable across Linux kernels.
+        let out = Command::new("df")
+            .args(["-k", "/"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        // df output: header + one data line: Filesystem 1K-blocks Used Available Use% Mountpoint
+        let text = String::from_utf8_lossy(&out.stdout);
+        let line = text.lines().nth(1)?;
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 5 {
+            return None;
+        }
+        // cols[3] = Available, cols[2] = Used
+        let used: u64 = cols[2].parse().ok()?;
+        let avail: u64 = cols[3].parse().ok()?;
+        let total = used + avail;
+        if total == 0 {
+            return Some(0.0);
+        }
+        Some((used as f64 / total as f64 * 1000.0).round() / 10.0)
+    }
 }
 
 /// Recording fake for tests: scripted exec outputs + synthetic metrics.
@@ -122,6 +150,8 @@ pub struct RecordingRunner {
     pub cpu: Mutex<std::collections::VecDeque<(u64, u64)>>,
     /// meminfo (total_kb, avail_kb).
     pub mem: Mutex<Option<(u64, u64)>>,
+    /// Root fs used percent.
+    pub root_pct: Mutex<Option<f64>>,
     /// Fail all execs when true.
     pub fail_exec: Mutex<bool>,
 }
@@ -164,6 +194,10 @@ impl Runner for RecordingRunner {
 
     fn meminfo(&self) -> Option<(u64, u64)> {
         *self.mem.lock().unwrap()
+    }
+
+    fn root_fs_used_pct(&self) -> Option<f64> {
+        *self.root_pct.lock().unwrap()
     }
 }
 

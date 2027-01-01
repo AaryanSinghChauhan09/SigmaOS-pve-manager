@@ -12,8 +12,8 @@ pub mod state;
 
 pub use manager::{parse_schedule, GuestSpec, ManagerError, PveManager};
 pub use model::{
-    BackupJob, Guest, GuestKind, GuestStatus, Node, NodeMetrics, NodeStatus, Schedule, State,
-    Storage, StorageKind,
+    BackupJob, Guest, GuestKind, GuestStatus, HaPolicy, HaResource, Node, NodeMetrics, NodeStatus,
+    QuorumSummary, Schedule, State, Storage, StorageKind,
 };
 pub use runner::{ProcOutput, RecordingRunner, Runner, RunnerError, SysRunner};
 pub use state::StateStore;

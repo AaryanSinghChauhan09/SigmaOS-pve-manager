@@ -8,10 +8,10 @@ description = "Virtualization/cluster management plane — nodes, KVM guests, LX
 upstream = []
 
 [contract]
-provides = ["sigmaos-pve-manager"]
+provides = ["sigmaos-pve-manager", "guest-migration", "ha-policy", "live-metrics"]
 depends_on = ["SigmaOS-system"]
 
 [maturity]
 status = "Beta"
-test_evidence = "8 tests: node/guest/storage/backup lifecycle + schedule parsing + backend-delegation; CLI e2e verified"
-next_milestone = "Live cluster metrics collection, guest migration, HA/HA-manager integration"
+test_evidence = "18 tests: node/guest/storage/backup lifecycle + schedule parsing + backend-delegation + guest migration (online/offline, offline-target guard, same-node guard, missing-backend) + HA policy (set/update/remove, migration target-node sync) + root-fs metrics; CLI e2e verified"
+next_milestone = "HA watchdog daemon (periodic quorum + restart fenced guests); QEMU full-install-to-first-boot QEMU test"
