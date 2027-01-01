@@ -22,3 +22,16 @@ last-run recording) · atomic JSON state · loginctl-style `--json` CLI.
 
 `model`/`state`/`runner`/`manager` modules; `Runner` trait isolates hypervisor
 binaries (`qm`/`pct`/`vzdump`) and `/proc` sampling from test doubles.
+
+<!-- sigmaos-whats-next:begin -->
+
+## What's next
+
+- **Declared maturity:** `Beta`
+- **Next milestone:** Live cluster metrics collection, guest migration, HA/HA-manager integration
+- **Test evidence:** 8 tests: node/guest/storage/backup lifecycle + schedule parsing + backend-delegation; CLI e2e verified
+- Declared next milestone: Live cluster metrics collection, guest migration, HA/HA-manager integration
+- Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
+
+<!-- sigmaos-whats-next:end -->
