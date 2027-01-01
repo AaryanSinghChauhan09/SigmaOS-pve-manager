@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-pve-manager
 - **Description:** Virtualization/cluster management plane — nodes, KVM guests, LXC containers, storage, backup jobs (Proxmox-inspired)
-- **Implementation:** Rust — 6 source file(s), ~1603 LOC + 1 shell script(s), ~76 LOC
+- **Implementation:** Rust — 7 source file(s), ~1685 LOC + 2 shell script(s), ~207 LOC
 - **Language:** rust · **Maturity:** Beta
 - **Tests:** `tests/` present · **CI workflows:** 2
-- **Last commit:** docs: sync wiki maturity to Beta (2026-12-25)
+- **Last commit:** docs(wiki): add _Sidebar.md navigation generated from wiki pages (2027-01-01)
 - **Working tree:** clean
 
 ## Connection status
