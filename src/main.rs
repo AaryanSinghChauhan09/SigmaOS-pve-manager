@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! sigmaos-pve-manager — virtualization/cluster management CLI.
 
 use std::path::PathBuf;
