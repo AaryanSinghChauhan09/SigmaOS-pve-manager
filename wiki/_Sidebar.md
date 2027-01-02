@@ -1,6 +1,7 @@
 ## SigmaOS-pve-manager
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-pve-manager — Development Plan
 - [Regression-matrix](Regression-matrix.md) — SigmaOS-SigmaOS-pve-manager — Regression Matrix
 - [SIGMAOS-PVE-MANAGER_Wiki](SIGMAOS-PVE-MANAGER_Wiki.md) — SigmaOS-SigmaOS-pve-manager Component Wiki
 
